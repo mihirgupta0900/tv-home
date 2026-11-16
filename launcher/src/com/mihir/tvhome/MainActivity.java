@@ -716,6 +716,9 @@ public class MainActivity extends Activity {
         if (inputs.isEmpty() && isInstalled(inputPickerPkg)) rows.add(inputRow("All sources…", () -> openPackage(inputPickerPkg)));
 
         if (rows.isEmpty()) rows.add(inputRow("Settings", () -> launch(new Intent(Settings.ACTION_SETTINGS))));
+        // Power entries go last; the remote's own Power key doesn't reach the TV, so this is the way to turn it off.
+        rows.add(inputRow("Restart", () -> PowerService.request(this, true)));
+        rows.add(inputRow("Power off", () -> PowerService.request(this, false)));
         for (TextView r : rows) {
             r.setOnClickListener(v -> { pw.dismiss(); ((Runnable) v.getTag()).run(); });
             list.addView(r, new LinearLayout.LayoutParams(-1, dp(36)));

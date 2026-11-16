@@ -65,6 +65,20 @@
             </intent-filter>
         </receiver>
 
+        <!-- Drives the system power menu for the Inputs menu's Restart / Power off rows. -->
+        <service
+            android:name=".PowerService"
+            android:exported="false"
+            android:label="Home power"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/power_service" />
+        </service>
+
         <service
             android:name=".BlankDream"
             android:exported="true"
