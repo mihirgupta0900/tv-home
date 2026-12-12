@@ -92,12 +92,13 @@ public class MainActivity extends Activity {
     private long wallChangedAt;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable rotateWallpaper = this::nextWallpaper;
-    static final long WALLPAPER_INTERVAL_MS = 10 * 60 * 1000;
+    static final long WALLPAPER_INTERVAL_MS = 30 * 1000;
     private TextView greeting, clock, ampm, date, title, wifiPill, appsLabel;
     private int glowColor = 0xFF3A3A3A;
     private ValueAnimator glowAnim;
     private int lastFocusedId = View.NO_ID;
     private boolean firstShow = true;
+    private boolean initialFocusPending = true;
     private int packageSeq;
     private PopupWindow inputsPopup;
 
@@ -169,6 +170,21 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // On a cold start the earlier requestFocus() runs before layout and silently fails, leaving
+        // focus on the first focusable view (a top pill). Once the window is focused (laid out),
+        // land on the first dock app instead.
+        if (hasFocus && initialFocusPending) {
+            initialFocusPending = false;
+            if (!dockCards.isEmpty()) {
+                View first = dockCards.get(0);
+                first.post(() -> first.requestFocus());
+            }
+        }
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         // Home pressed while already home: jump back to the first dock app.
@@ -204,7 +220,16 @@ public class MainActivity extends Activity {
         gridShade.setAlpha(0f);
         root.addView(gridShade, new FrameLayout.LayoutParams(-1, -1));
         try {
-            wallpapers = getAssets().list("wallpapers");
+            // Any image dropped into assets/wallpapers/ is picked up; sort so they cycle in order.
+            List<String> found = new ArrayList<>();
+            for (String f : getAssets().list("wallpapers")) {
+                String l = f.toLowerCase(Locale.ROOT);
+                if (l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".png") || l.endsWith(".webp")) {
+                    found.add(f);
+                }
+            }
+            Collections.sort(found);
+            wallpapers = found.toArray(new String[0]);
         } catch (java.io.IOException ignored) { }
 
         glow = new View(this);

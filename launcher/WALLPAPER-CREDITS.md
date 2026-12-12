@@ -16,3 +16,12 @@ Photos from Wikimedia Commons Featured Pictures, used under their free licences.
 - `12.jpg` Breathtaking beauty of Dzukou Valley in Manipur-Nagaland border (edit): Original:  Samudra Bikash Hazarika
 
 Deri, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File%3ABreathtaking_beauty_of_Dzukou_Valley_in_Manipur-Nagaland_border_%28edit%29.jpg
+
+## Small birds (added 2026-12)
+- `13.jpg` European robin (Erithacus rubecula with cocked head.jpg): Francis C. Franklin, CC BY-SA 3.0. https://commons.wikimedia.org/wiki/File:Erithacus_rubecula_with_cocked_head.jpg
+- `14.jpg` Eurasian blue tit (Cyanistes caeruleus 2022 03 18 01.jpg): Alexis Lours, CC BY 4.0. https://commons.wikimedia.org/wiki/File:Cyanistes_caeruleus_2022_03_18_01.jpg
+- `15.jpg` Common kingfisher (Common Kingfisher 2025 09 28 03.jpg): Alexis Lours, CC BY 4.0. https://commons.wikimedia.org/wiki/File:Common_Kingfisher_2025_09_28_03.jpg
+- `16.jpg` Goldcrest (Goldcrest 2025 11 21 05.jpg): Alexis Lours, CC BY 4.0. https://commons.wikimedia.org/wiki/File:Goldcrest_2025_11_21_05.jpg
+- `17.jpg` Long-tailed tit (Long-tailed Tit 2025 03 20 02.jpg): Alexis Lours, CC BY 4.0. https://commons.wikimedia.org/wiki/File:Long-tailed_Tit_2025_03_20_02.jpg
+- `18.jpg` Tree swallow (20240501 tree swallow keeney cove PD202545.jpg): Paul Danese, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:20240501_tree_swallow_keeney_cove_PD202545.jpg
+- `20.jpg` Winter wren (Winter wren in Prospect Park (32249).jpg): Rhododendrites, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Winter_wren_in_Prospect_Park_%2832249%29.jpg

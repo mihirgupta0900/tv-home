@@ -1,0 +1,31 @@
+# Xiaomi Mi TV (MiTV-MOOQ0 / croods), Android 10 (SDK 29)
+# Apply: tools/disable.sh examples/xiaomi-mitv-mooq0/debloat.txt
+# Undo:  STOCK_LAUNCHER=com.google.android.tvlauncher/.MainActivity \
+#          tools/restore.sh examples/xiaomi-mitv-mooq0/debloat.txt
+# Everything is DISABLED for user 0, never uninstalled.
+# Comment out any line for an app/feature you use.
+
+# Ads and recommendations
+com.google.android.tvrecommendations              # Google TV home ad/recommendation rows
+com.google.android.leanbacklauncher.recommendations
+
+# Telemetry / analytics / crash reporting
+com.miui.tv.analytics                             # Xiaomi BI analytics
+com.xiaomi.statistic                              # Xiaomi stats
+com.google.android.feedback                       # Google feedback/crash
+com.google.android.tv.bugreportsender
+
+# Junk / unused (we chose to drop these)
+com.xiaomi.mitv.handbook                          # user handbook
+com.xiaomo.tv.milegal                             # legal docs
+fusion.android.tv.demo                            # demo app
+com.xiaomi.amazon.alexa                           # Alexa integration
+com.xiaomi.mimusic2                               # Mi Music
+
+# Stock homes + Home-button hijackers (replaced by com.mihir.tvhome)
+com.google.android.tvlauncher                     # stock Android TV / Google TV home
+com.google.android.leanbacklauncher
+com.google.android.tungsten.setupwraith           # setup app: hijacks HOME on Google TV
+com.mitv.tvhome.atv                               # Xiaomi PatchWall home (auto-starts on boot)
+com.mitv.tvhome.mitvplus
+com.mitv.tvhome.michannel
