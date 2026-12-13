@@ -156,14 +156,14 @@ public class BluetoothActivity extends Activity {
 
     private void connect(BluetoothDevice d) {
         if (a2dp == null) { setStatus("Bluetooth audio isn't ready yet. Try again."); return; }
-        BtPolicy.set(this, d, BtPolicy.ON);
+        BtPolicy.open(this, d);
         if (call(a2dp, "connect", d)) setStatus("Connecting to " + name(d) + "…");
         else setStatus("Couldn't connect to " + name(d) + ".");
     }
 
     private void disconnect(BluetoothDevice d) {
         if (a2dp != null) call(a2dp, "disconnect", d);
-        BtPolicy.set(this, d, BtPolicy.OFF);
+        BtPolicy.close(this, d);
         setStatus("Disconnected from " + name(d) + ".");
     }
 

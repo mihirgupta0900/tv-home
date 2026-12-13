@@ -43,6 +43,35 @@ final class BtPolicy {
         }
     }
 
+    /**
+     * Devices the user just asked to connect, with when they asked. A connect takes several
+     * seconds and stray ACL/A2DP "disconnected" events (from the previous link, or a first attempt
+     * that the stack retries) arrive meanwhile. Without this window lockDown() would slam the
+     * device back to OFF mid-connect, the stack would refuse it, and it could never reconnect.
+     */
+    private static final java.util.Map<String, Long> openedAt = new java.util.concurrent.ConcurrentHashMap<>();
+    static final long CONNECT_WINDOW_MS = 60_000;
+
+    /** The user chose to connect this device: allow it, and keep lockDown() off it for a while. */
+    static boolean open(Context ctx, BluetoothDevice d) {
+        openedAt.put(d.getAddress(), android.os.SystemClock.elapsedRealtime());
+        return set(ctx, d, ON);
+    }
+
+    /** The user chose to disconnect: lock it now. */
+    static boolean close(Context ctx, BluetoothDevice d) {
+        openedAt.remove(d.getAddress());
+        return set(ctx, d, OFF);
+    }
+
+    private static boolean recentlyOpened(BluetoothDevice d) {
+        Long t = openedAt.get(d.getAddress());
+        if (t == null) return false;
+        if (android.os.SystemClock.elapsedRealtime() - t < CONNECT_WINDOW_MS) return true;
+        openedAt.remove(d.getAddress());
+        return false;
+    }
+
     private static final java.util.concurrent.ExecutorService IO =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final java.util.concurrent.atomic.AtomicBoolean queued =
@@ -69,7 +98,7 @@ final class BtPolicy {
         int changed = 0;
         try {
             for (BluetoothDevice d : bt.getBondedDevices()) {
-                if (isAudio(d) && get(ctx, d) != OFF && set(ctx, d, OFF)) changed++;
+                if (isAudio(d) && !recentlyOpened(d) && get(ctx, d) != OFF && set(ctx, d, OFF)) changed++;
             }
         } catch (SecurityException ignored) {
             // No Bluetooth permission (Android 12+ without BLUETOOTH_CONNECT): nothing we can do.
