@@ -96,6 +96,24 @@ All four phases are done. Phase 0 (spike), 1 (never-steal), 2 (pill and manager 
 
 Not yet tested: a full power cut, forgetting a device, and pairing a new one.
 
+## Hardware fault (2026-12-13)
+
+Bluetooth audio stopped working on this TV. The cause is the TV's combined Wi-Fi/Bluetooth module, not the launcher.
+
+- **Pairing works, data doesn't.** Pairing, the code pop-up and the basic link all succeed. Everything that needs the chip to carry data fails: the service lookup after pairing (`SDP ... error 0xeeee`, `L2CAP connection timeout`) and every A2DP connect (`Remote does not have A2DP Sink UUID`).
+- **The module resets with Wi-Fi on.** The kernel logs `halRxUSBReceiveDataComplete: RX ERROR` from the Wi-Fi side, then the Bluetooth chip reports `Ctlr H/w error event - code:0xf2` and `hci_timeout_abort` restarts the Bluetooth process, every 2–3 minutes. A full power cut didn't help.
+- **Ethernet with Wi-Fi off stops the crashes** (none in over 20 minutes), but audio still fails.
+- **The headphones are fine:** the same Soundcore Space Q45 pairs and plays audio with a phone.
+- **Workaround:** a Bluetooth transmitter on the TV's optical or 3.5 mm output, or repair the module.
+
+Launcher fixes found along the way (all kept, since they're correct on a working TV):
+- Connect opens a device for 60 seconds so stray disconnect events can't lock it mid-connect (`BtPolicy.open`).
+- The TV's pairing pop-up pauses the Bluetooth screen, so the screen re-checks a pending pairing on resume and connects then.
+- The pop-up opens with its title selected; the status line says to press Right, then OK on Pair.
+- "Connected" for audio devices means A2DP is connected, not just any radio link.
+- If the TV has no audio record for a paired device, Connect asks the device again (`fetchUuidsWithSdp`) before connecting.
+- A device still finishing pairing (which can take two minutes) shows "Pairing…" instead of "Tap to pair".
+
 ## Open questions
 
 - Does the headphone brand support multipoint?
