@@ -43,6 +43,7 @@ public class BluetoothActivity extends Activity {
     private TextView status;
     private boolean scanning;
     private String pairingAddress;
+    private String uuidAddress;   // device whose services we re-asked for before connecting
     private final Map<String, BluetoothDevice> nearby = new LinkedHashMap<>();
 
     private final BluetoothProfile.ServiceListener proxy = new BluetoothProfile.ServiceListener() {
@@ -77,6 +78,10 @@ public class BluetoothActivity extends Activity {
                 if (s == BluetoothProfile.STATE_CONNECTED && d != null) setStatus("Connected to " + name(d) + ".");
             } else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(a)) {
                 BtPolicy.lockDownAsync(c);
+            } else if (BluetoothDevice.ACTION_UUID.equals(a) && d != null && d.getAddress().equals(uuidAddress)) {
+                uuidAddress = null;
+                if (hasAudioService(d)) connect(d);
+                else setStatus("Couldn't read " + name(d) + "'s audio. Switch it off and on, then try again.");
             }
             // Discovery reports devices in rapid bursts; redraw the list once per burst.
             if (BluetoothDevice.ACTION_FOUND.equals(a)) {
@@ -134,6 +139,7 @@ public class BluetoothActivity extends Activity {
         f.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
         f.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
         f.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
+        f.addAction(BluetoothDevice.ACTION_UUID);
         registerReceiver(events, f);
         finishPairing();
         refresh();
@@ -172,8 +178,26 @@ public class BluetoothActivity extends Activity {
 
     // ---------------------------------------------------------------- actions
 
+    private static final android.os.ParcelUuid A2DP_SINK =
+            android.os.ParcelUuid.fromString("0000110B-0000-1000-8000-00805F9B34FB");
+
+    /** True if the TV has recorded that this device can play audio (A2DP sink). */
+    private static boolean hasAudioService(BluetoothDevice d) {
+        android.os.ParcelUuid[] u = d.getUuids();
+        if (u != null) for (android.os.ParcelUuid x : u) if (A2DP_SINK.equals(x)) return true;
+        return false;
+    }
+
     private void connect(BluetoothDevice d) {
         if (a2dp == null) { setStatus("Bluetooth audio isn't ready yet. Try again."); return; }
+        // If the service lookup after pairing failed, Android refuses to connect audio
+        // ("Remote does not have A2DP Sink UUID"). Ask the device again, then connect.
+        if (!hasAudioService(d)) {
+            uuidAddress = d.getAddress();
+            setStatus(d.fetchUuidsWithSdp() ? "Checking " + name(d) + "… keep it switched on."
+                    : "Couldn't reach " + name(d) + ". Switch it on and try again.");
+            return;
+        }
         BtPolicy.open(this, d);
         if (call(a2dp, "connect", d)) setStatus("Connecting to " + name(d) + "…");
         else setStatus("Couldn't connect to " + name(d) + ".");
@@ -210,6 +234,12 @@ public class BluetoothActivity extends Activity {
     private void pair(BluetoothDevice d) {
         stopScan();
         pairingAddress = d.getAddress();
+        // After the pop-up, Android stays in "pairing" until it has read the device's services,
+        // which can take up to two minutes; createBond() then refuses a second request.
+        if (d.getBondState() != BluetoothDevice.BOND_NONE) {
+            setStatus("Still pairing with " + name(d) + ". This can take up to two minutes.");
+            return;
+        }
         // The TV's pairing pop-up opens with the title selected, not the Pair button.
         setStatus(d.createBond() ? "Pairing with " + name(d) + "… On the pop-up, press Right, then OK on Pair."
                 : "Couldn't pair with " + name(d) + ".");
@@ -252,7 +282,12 @@ public class BluetoothActivity extends Activity {
             if (scanning) { stopScan(); setStatus(""); } else startScan();
             refresh();
         }, null));
-        for (BluetoothDevice d : nearby.values()) add(rows, row("n:" + d.getAddress(), name(d), "Tap to pair", () -> pair(d), null));
+        for (BluetoothDevice d : nearby.values()) {
+            int b = d.getBondState();
+            if (b == BluetoothDevice.BOND_BONDED) continue;   // already listed under My devices
+            add(rows, row("n:" + d.getAddress(), name(d), b == BluetoothDevice.BOND_BONDING ? "Pairing…" : "Tap to pair",
+                    () -> pair(d), null));
+        }
 
         finishList(rows, focusKey);
     }
@@ -334,8 +369,14 @@ public class BluetoothActivity extends Activity {
         return m == BluetoothClass.Device.Major.PHONE || m == BluetoothClass.Device.Major.COMPUTER;
     }
 
-    /** BluetoothDevice.isConnected() is hidden on Android 9, so ask through reflection. */
+    /**
+     * Audio devices count as connected only when A2DP (the audio link) is. The device-level
+     * check below is true for any radio link, e.g. the few seconds after pairing, and made the
+     * row say "Connected" so OK sent Disconnect instead of Connect.
+     */
     private boolean isConnected(BluetoothDevice d) {
+        if (BtPolicy.isAudio(d)) return a2dp != null && a2dp.getConnectionState(d) == BluetoothProfile.STATE_CONNECTED;
+        // BluetoothDevice.isConnected() is hidden on Android 9, so ask through reflection.
         try {
             return (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(d);
         } catch (Exception e) {
