@@ -44,6 +44,9 @@ launcher/build-and-install.sh                               # build + install th
 
 Undo everything with `tools/restore.sh <the same list>`.
 
+If `adb` is already on your PATH, `launcher/build-and-install.sh` uses it (and `TV_SERIAL`/
+`TV_HOST` to pick the device); otherwise it falls back to the bundled Python client.
+
 ## What's here
 
 | Path | What it is |
@@ -66,6 +69,9 @@ Undo everything with `tools/restore.sh <the same list>`.
 - 12 nature photos crossfade every 10 minutes, with a scrim so text stays readable. Swap them in
   `launcher/assets/wallpapers/` (1920×1080 JPEGs, credits in `launcher/WALLPAPER-CREDITS.md`).
 - Deterministic D-pad focus, remembers the last tile, picks up newly installed apps on return.
+- App discovery, banner loading and glow-colour sampling run on one worker thread; the UI thread only
+  attaches views. Package broadcasts are debounced, so a burst of installs at boot does not rebuild
+  the grid over and over.
 
 Change the dock: edit `config.xml`, then run `launcher/build-and-install.sh`.
 
@@ -81,6 +87,8 @@ Change the dock: edit `config.xml`, then run `launcher/build-and-install.sh`.
   The install script does this.
 - **Chained `pm` commands** (`pm disable a; pm disable b`) can silently stop after the first. The
   scripts run one per shell call.
+- **`adb shell` inside a `while read` loop swallows the loop's stdin**, so only the first package in
+  the list is processed. Redirect it (`adb shell "…" </dev/null`) or read the list into a variable.
 - **Apps installed from the Play Store didn't appear**, because the package broadcast was missed
   while another app was in front. The launcher re-checks with `getChangedPackages` on every return.
 - **Unsplash blocks scripted downloads** with a bot check. The wallpapers come from Wikimedia
@@ -90,7 +98,8 @@ Change the dock: edit `config.xml`, then run `launcher/build-and-install.sh`.
 
 Android TV and Google TV: TCL, Xiaomi/Redmi, Hisense, Sony, OnePlus, Realme, Nvidia Shield,
 Chromecast with Google TV and most others. Not Samsung (Tizen), LG (webOS) or Fire TV.
-Tested on: TCL Google TV (Android 11). Add yours to `examples/`.
+Tested on: TCL Google TV (Android 11) and Philips/KTC "2K SMART TV PH"
+(`mountbaker`, Android 14, Realtek RTD2841A, 1.5 GB RAM). Add yours to `examples/`.
 
 ## Credits
 

@@ -29,17 +29,32 @@ cp "$B/base.apk" "$B/unsigned.apk"
 echo "built $B/tvhome.apk ($(wc -c < "$B/tvhome.apk") bytes)"
 [ "${1:-}" = "--build" ] && exit 0
 
-PY=../tools/venv/bin/python
-"$PY" -I ../tools/tv.py --push-b64 "$B/tvhome.apk" /data/local/tmp/tvhome.apk
-printf '%s\n' \
-  "pm install -r /data/local/tmp/tvhome.apk" \
-  "rm -f /data/local/tmp/tvhome.apk" \
-  "pm grant com.mihir.tvhome android.permission.ACCESS_FINE_LOCATION" \
-  "cmd package set-home-activity --user 0 com.mihir.tvhome/.MainActivity" \
-  "pm disable-user --user 0 $STOCK_LAUNCHER" \
-  "pm disable-user --user 0 com.google.android.tungsten.setupwraith" \
-  "cmd package set-home-activity --user 0 com.mihir.tvhome/.MainActivity" \
-  "am force-stop com.android.tv.settings" \
-  "input keyevent KEYCODE_HOME" \
-  | "$PY" -I ../tools/tv.py --batch
+# Install commands, run one per shell call (chained pm calls can silently stop early).
+CMDS=(
+  "pm grant com.mihir.tvhome android.permission.ACCESS_FINE_LOCATION"
+  "cmd package set-home-activity --user 0 com.mihir.tvhome/.MainActivity"
+  "pm disable-user --user 0 $STOCK_LAUNCHER"
+  "pm disable-user --user 0 com.google.android.tungsten.setupwraith"
+  "cmd package set-home-activity --user 0 com.mihir.tvhome/.MainActivity"
+  "am force-stop com.android.tv.settings"
+  "input keyevent KEYCODE_HOME"
+)
+
+# Prefer the adb binary when it is installed; fall back to the bundled Python client
+# (adb-shell), which is what gets around macOS blocking adb on the local network.
+ADB_BIN="${ADB_BIN:-$(command -v adb || true)}"
+if [ -n "$ADB_BIN" ]; then
+  SERIAL="${TV_SERIAL:-${TV_HOST:-$(cat ../tools/.tv_host 2>/dev/null || true)}:5555}"
+  "$ADB_BIN" connect "$SERIAL" >/dev/null 2>&1 || true
+  "$ADB_BIN" -s "$SERIAL" install -r "$B/tvhome.apk"
+  for c in "${CMDS[@]}"; do
+    printf '$ %s\n' "$c"
+    "$ADB_BIN" -s "$SERIAL" shell "$c" || echo "  (failed: $c)"
+  done
+else
+  PY="${PY:-../tools/venv/bin/python}"
+  "$PY" -I ../tools/tv.py --push-b64 "$B/tvhome.apk" /data/local/tmp/tvhome.apk
+  { printf '%s\n' "pm install -r /data/local/tmp/tvhome.apk" "rm -f /data/local/tmp/tvhome.apk"
+    printf '%s\n' "${CMDS[@]}"; } | "$PY" -I ../tools/tv.py --batch
+fi
 echo "Installed. Press Home on the remote."

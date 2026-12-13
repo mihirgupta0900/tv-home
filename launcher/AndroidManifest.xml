@@ -17,8 +17,8 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
         </intent>
-        <package android:name="com.tcl.tv" />
-        <package android:name="com.tcl.suspension" />
+        <package android:name="com.realtek.tv" />
+        <package android:name="com.realtek.menu" />
     </queries>
 
     <application

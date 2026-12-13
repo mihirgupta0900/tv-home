@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
         int color;
     }
 
-    private final Map<String, Integer> colorCache = new HashMap<>();
+    private final Map<String, Integer> colorCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final List<View> dockCards = new ArrayList<>();
     private final List<View> gridCards = new ArrayList<>();
     private final List<View> pills = new ArrayList<>();
@@ -97,15 +97,22 @@ public class MainActivity extends Activity {
     private int glowColor = 0xFF3A3A3A;
     private ValueAnimator glowAnim;
     private int lastFocusedId = View.NO_ID;
-    private boolean firstShow = true;
+    private boolean entrancePending = true;
     private int packageSeq;
+    private int buildGeneration;
     private PopupWindow inputsPopup;
+
+    // App discovery, label/banner loading and glow colour sampling are slow on a low-end TV, so they
+    // run on one worker thread; only attaching views happens on the UI thread.
+    private final java.util.concurrent.ExecutorService io =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final Runnable rebuildNow = this::rebuildApps;
 
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { updateClock(); updateWifi(); }
     };
     private final BroadcastReceiver packages = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { buildApps(); }
+        @Override public void onReceive(Context c, Intent i) { requestAppsRebuild(); }
     };
 
     // ---------------------------------------------------------------- lifecycle
@@ -123,7 +130,9 @@ public class MainActivity extends Activity {
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                         | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         setContentView(buildUi());
-        buildApps();
+        android.content.pm.ChangedPackages cp = getPackageManager().getChangedPackages(0);
+        if (cp != null) packageSeq = cp.getSequenceNumber();
+        rebuildAppsNow();
 
         IntentFilter pf = new IntentFilter();
         pf.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -147,8 +156,7 @@ public class MainActivity extends Activity {
         if (last == null && !dockCards.isEmpty()) last = dockCards.get(0);
         if (last != null) last.requestFocus();
         // Catch installs/removals that happened while another app was in front.
-        if (getPackageManager().getChangedPackages(packageSeq) != null) buildApps();
-        if (firstShow) { firstShow = false; playEntrance(); }
+        refreshAppsIfChanged();
         // New photo on return if the current one has been up for the full interval.
         if (wallIndex < 0 || SystemClock.elapsedRealtime() - wallChangedAt >= WALLPAPER_INTERVAL_MS) nextWallpaper();
         else scheduleWallpaper(WALLPAPER_INTERVAL_MS - (SystemClock.elapsedRealtime() - wallChangedAt));
@@ -165,7 +173,16 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(packages);
+        io.shutdownNow();
         super.onDestroy();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // The launcher owns the biggest bitmaps on the TV; give memory back when Android asks.
+        if (level >= TRIM_MEMORY_RUNNING_MODERATE) colorCache.clear();
+        if (level >= TRIM_MEMORY_UI_HIDDEN && wallBack != null) wallBack.setImageDrawable(null);
     }
 
     @Override
@@ -229,7 +246,9 @@ public class MainActivity extends Activity {
         int screenH = getResources().getDisplayMetrics().heightPixels;
         content.addView(hero, new LinearLayout.LayoutParams(-1, screenH));
 
-        hero.addView(buildHeader(), lp(-1, -2, Gravity.TOP, dp(48), dp(36), dp(48), 0));
+        View header = buildHeader();
+        header.setAlpha(0f); // revealed by playEntrance once the app list is resolved
+        hero.addView(header, lp(-1, -2, Gravity.TOP, dp(48), dp(36), dp(48), 0));
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.VERTICAL);
@@ -238,6 +257,7 @@ public class MainActivity extends Activity {
         hero.addView(bottom, lp(-1, -2, Gravity.BOTTOM, dp(48), 0, dp(48), dp(30)));
 
         title = text(34, "sans-serif-light", Color.WHITE);
+        title.setAlpha(0f); // revealed with the entrance animation
         title.setShadowLayer(dp(18), 0, 0, 0x66000000);
         title.setSingleLine(true);
         bottom.addView(title, new LinearLayout.LayoutParams(-2, -2));
@@ -339,10 +359,41 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- apps
 
-    private void buildApps() {
+    /** Rebuild after a short quiet period: package broadcasts arrive in bursts at boot. */
+    private void requestAppsRebuild() {
+        handler.removeCallbacks(rebuildNow);
+        handler.postDelayed(rebuildNow, 220);
+    }
+
+    private void rebuildAppsNow() {
+        handler.removeCallbacks(rebuildNow);
+        rebuildNow.run();
+    }
+
+    private void refreshAppsIfChanged() {
+        android.content.pm.ChangedPackages cp = getPackageManager().getChangedPackages(packageSeq);
+        if (cp != null) requestAppsRebuild();
+    }
+
+    private void rebuildApps() {
+        final int gen = ++buildGeneration;
+        io.execute(() -> {
+            final AppSet set = resolveApps();
+            runOnUiThread(() -> {
+                if (gen == buildGeneration && !isDestroyed()) applyApps(set);
+            });
+        });
+    }
+
+    /** Result of the expensive, off-UI-thread half of a rebuild. */
+    private static final class AppSet {
+        final List<App> dock = new ArrayList<>();
+        final List<App> rest = new ArrayList<>();
+    }
+
+    /** Worker thread: package query, label/banner load and glow colour sampling. */
+    private AppSet resolveApps() {
         PackageManager pm = getPackageManager();
-        android.content.pm.ChangedPackages changed = pm.getChangedPackages(packageSeq);
-        if (changed != null) packageSeq = changed.getSequenceNumber();
         Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
         Map<String, App> byPkg = new HashMap<>();
         for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
@@ -359,11 +410,21 @@ public class MainActivity extends Activity {
             a.color = sampleColor(a.pkg, a.art);
             byPkg.put(a.pkg, a);
         }
+        AppSet set = new AppSet();
+        for (String p : dockApps) {
+            App a = byPkg.remove(p);
+            if (a != null) set.dock.add(a);
+        }
+        set.rest.addAll(byPkg.values());
+        Collections.sort(set.rest, (x, y) -> x.label.compareToIgnoreCase(y.label));
+        return set;
+    }
 
-        List<App> dock = new ArrayList<>();
-        for (String p : dockApps) if (byPkg.containsKey(p)) dock.add(byPkg.remove(p));
-        List<App> rest = new ArrayList<>(byPkg.values());
-        Collections.sort(rest, (x, y) -> x.label.compareToIgnoreCase(y.label));
+    /** UI thread: attach the resolved apps and restore focus. */
+    private void applyApps(AppSet set) {
+        List<App> dock = set.dock, rest = set.rest;
+        android.content.pm.ChangedPackages cp = getPackageManager().getChangedPackages(packageSeq);
+        if (cp != null) packageSeq = cp.getSequenceNumber();
 
         dockRow.removeAllViews();
         grid.removeAllViews();
@@ -403,6 +464,7 @@ public class MainActivity extends Activity {
         View last = lastFocusedId == View.NO_ID ? null : findViewById(lastFocusedId);
         if (last != null) last.requestFocus();
         else if (!dockCards.isEmpty()) dockCards.get(0).requestFocus();
+        if (entrancePending) { entrancePending = false; playEntrance(); }
     }
 
     /** A 16:9 card with the app's banner; the name shows under it while focused. */
@@ -417,6 +479,7 @@ public class MainActivity extends Activity {
         card.setFocusable(true);
         card.setClickable(true);
         card.setTag(app);
+        card.setContentDescription(app.label);
         card.setClipToOutline(true);
         card.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View v, Outline o) {
@@ -677,12 +740,31 @@ public class MainActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit().putInt("wallpaper", wallIndex).apply();
         wallChangedAt = SystemClock.elapsedRealtime();
         String name = "wallpapers/" + wallpapers[wallIndex];
+        final int reqW = getResources().getDisplayMetrics().widthPixels;
+        final int reqH = getResources().getDisplayMetrics().heightPixels;
         new Thread(() -> {
             Bitmap bm = null;
-            try (java.io.InputStream in = getAssets().open(name)) {
+            try {
+                // First pass reads only the dimensions so an oversized photo can be sampled down.
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                try (java.io.InputStream in = getAssets().open(name)) {
+                    BitmapFactory.decodeStream(in, null, bounds);
+                }
+                int sample = 1;
+                while (bounds.outWidth / (sample * 2) >= reqW) sample *= 2;
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inPreferredConfig = Bitmap.Config.RGB_565;
-                bm = BitmapFactory.decodeStream(in, null, o);
+                o.inSampleSize = sample;
+                try (java.io.InputStream in = getAssets().open(name)) {
+                    bm = BitmapFactory.decodeStream(in, null, o);
+                }
+                // 1080p assets on a 720p surface: keep the aspect ratio but drop the extra pixels.
+                if (bm != null && bm.getWidth() > reqW * 3 / 2) {
+                    int nh = Math.max(1, Math.round(bm.getHeight() * (reqW / (float) bm.getWidth())));
+                    Bitmap scaled = Bitmap.createScaledBitmap(bm, reqW, nh, true);
+                    if (scaled != bm) { bm.recycle(); bm = scaled; }
+                }
             } catch (java.io.IOException ignored) { }
             Bitmap result = bm;
             runOnUiThread(() -> showWallpaper(result));

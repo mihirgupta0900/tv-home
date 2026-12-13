@@ -1,0 +1,40 @@
+# Philips / KTC "2K SMART TV PH" (mountbaker), Android 14, build UKRC.260302.025
+# SoC Realtek RTD2841A, 1.5 GB RAM, painel 1920x1080 com override para 1280x720.
+# Apply: tools/disable.sh examples/ktc-philips-2k-22gv1/debloat.txt
+# Undo:  tools/restore.sh <same file>
+# Everything is DISABLED for user 0, never uninstalled.
+
+# --- telemetry / monetisation / factory --------------------------------
+tv.anoki.acr.anokiacroptin                    # ACR: content recognition used for ad targeting
+com.realtek.leanbacklauncher.partnercustomizer # partner app rows / promos for the stock launcher
+com.realtek.storemode                         # retail demo mode
+com.android.tv.feedbackconsent                # TV feedback consent
+com.google.android.feedback                   # Google feedback agent
+com.google.android.partnersetup               # one-shot partner setup
+com.google.android.tv.googletvremotepairer.customizationsample  # sample pairer overlay
+com.kgzn.tvfactory                            # factory test app
+
+# --- extras agreed with the owner -------------------------------------
+com.vewd.core.service                         # Vewd browser (HbbTV/teletext)
+com.electronic.manual                         # built-in user manual
+
+# --- DO NOT DISABLE on this model -------------------------------------
+# com.google.android.tv.remote.service   phone remote (Android) endpoint
+# com.google.android.tv.dfuservice       remote-control firmware updates
+# com.realsil.ota                        remote-control OTA (com.realtek RcuUpdate)
+# com.realtek.tv                         Live TV / tuner app (Inputs menu)
+# com.realtek.menu                       manufacturer source picker
+# com.realtek.systemservice              vendor system service (battery/BT broadcasts)
+# com.realtek.power                      power/standby state machine (also toggles Bluetooth)
+# com.kgzn.serialport                    serial port used by the panel/standby hardware
+# com.realtek.dtv / dtmb / tv.atsc / tv.isdb   tuner stack
+# com.android.vending                    Play Store
+# com.google.android.katniss             Google Assistant (voice)
+# com.google.android.marvin.talkback     accessibility
+#
+# Optional, left enabled on purpose (comment in only if you don't use them):
+# com.google.android.apps.tv.dreamx      ambient-mode screensaver
+# com.google.android.play.games          Play Games hub
+# com.realtek.miracast                   screen mirroring (Chromecast/Miracast)
+# com.google.android.youtube.tvmusic     YouTube Music
+# com.hk.gingaplayer.huangs              Ginga (Brazilian DTV interactivity)
