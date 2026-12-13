@@ -44,12 +44,21 @@ CMDS=(
 # (adb-shell), which is what gets around macOS blocking adb on the local network.
 ADB_BIN="${ADB_BIN:-$(command -v adb || true)}"
 if [ -n "$ADB_BIN" ]; then
-  SERIAL="${TV_SERIAL:-${TV_HOST:-$(cat ../tools/.tv_host 2>/dev/null || true)}:5555}"
-  "$ADB_BIN" connect "$SERIAL" >/dev/null 2>&1 || true
-  "$ADB_BIN" -s "$SERIAL" install -r "$B/tvhome.apk"
+  SERIAL="${TV_SERIAL:-}"
+  if [ -z "$SERIAL" ]; then
+    HOST="${TV_HOST:-$(cat ../tools/.tv_host 2>/dev/null || true)}"
+    [ -n "$HOST" ] && SERIAL="$HOST:5555"
+  fi
+  if [ -n "$SERIAL" ]; then
+    "$ADB_BIN" connect "$SERIAL" >/dev/null 2>&1 || true
+    ADB=("$ADB_BIN" -s "$SERIAL")
+  else
+    ADB=("$ADB_BIN")   # single device attached: let adb pick it
+  fi
+  "${ADB[@]}" install -r "$B/tvhome.apk"
   for c in "${CMDS[@]}"; do
     printf '$ %s\n' "$c"
-    "$ADB_BIN" -s "$SERIAL" shell "$c" || echo "  (failed: $c)"
+    "${ADB[@]}" shell "$c" || echo "  (failed: $c)"
   done
 else
   PY="${PY:-../tools/venv/bin/python}"

@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
     static final class App {
         String pkg, label;
         ComponentName component;
+        ActivityInfo info;
         Drawable art;
         boolean isBanner;
         int color;
@@ -106,6 +107,9 @@ public class MainActivity extends Activity {
     // run on one worker thread; only attaching views happens on the UI thread.
     private final java.util.concurrent.ExecutorService io =
             java.util.concurrent.Executors.newSingleThreadExecutor();
+    // Banners/icons load independently per package; a small pool keeps a slow disk from serialising.
+    private final java.util.concurrent.ExecutorService artPool =
+            java.util.concurrent.Executors.newFixedThreadPool(3);
     private final Runnable rebuildNow = this::rebuildApps;
 
     private final BroadcastReceiver tick = new BroadcastReceiver() {
@@ -174,6 +178,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         unregisterReceiver(packages);
         io.shutdownNow();
+        artPool.shutdownNow();
         super.onDestroy();
     }
 
@@ -403,12 +408,15 @@ public class MainActivity extends Activity {
             a.pkg = ai.packageName;
             a.label = String.valueOf(ri.loadLabel(pm));
             a.component = new ComponentName(ai.packageName, ai.name);
-            Drawable banner = ai.loadBanner(pm);
-            if (banner == null) banner = ai.applicationInfo.loadBanner(pm);
-            a.isBanner = banner != null;
-            a.art = banner != null ? banner : ri.loadIcon(pm);
-            a.color = sampleColor(a.pkg, a.art);
+            a.info = ai;
             byPkg.put(a.pkg, a);
+        }
+        // Load banners/icons/glow colours in parallel; each app owns its own record, so no sharing.
+        List<App> all = new ArrayList<>(byPkg.values());
+        List<java.util.concurrent.Future<?>> pending = new ArrayList<>(all.size());
+        for (final App a : all) pending.add(artPool.submit(() -> loadArt(a)));
+        for (java.util.concurrent.Future<?> f : pending) {
+            try { f.get(); } catch (Exception ignored) { }
         }
         AppSet set = new AppSet();
         for (String p : dockApps) {
@@ -418,6 +426,16 @@ public class MainActivity extends Activity {
         set.rest.addAll(byPkg.values());
         Collections.sort(set.rest, (x, y) -> x.label.compareToIgnoreCase(y.label));
         return set;
+    }
+
+    /** Worker thread: banner/icon and glow colour for one app. */
+    private void loadArt(App a) {
+        PackageManager pm = getPackageManager();
+        Drawable banner = a.info.loadBanner(pm);
+        if (banner == null) banner = a.info.applicationInfo.loadBanner(pm);
+        a.isBanner = banner != null;
+        a.art = banner != null ? banner : a.info.loadIcon(pm);
+        a.color = sampleColor(a.pkg, a.art);
     }
 
     /** UI thread: attach the resolved apps and restore focus. */
