@@ -135,7 +135,25 @@ public class BluetoothActivity extends Activity {
         f.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
         f.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
         registerReceiver(events, f);
+        finishPairing();
         refresh();
+    }
+
+    /**
+     * The TV's own pairing pop-up pauses this screen, so the BONDED broadcast usually arrives
+     * while our receiver is unregistered. Pick up the result here instead.
+     */
+    private void finishPairing() {
+        if (pairingAddress == null || bt == null) return;
+        BluetoothDevice d = bt.getRemoteDevice(pairingAddress);
+        int s = d.getBondState();
+        if (s == BluetoothDevice.BOND_BONDING) return;   // pop-up still open
+        pairingAddress = null;
+        if (s == BluetoothDevice.BOND_BONDED) {
+            if (BtPolicy.isAudio(d)) connect(d); else setStatus("Paired with " + name(d) + ".");
+        } else {
+            setStatus("Pairing failed. On the pop-up, press Right, then OK on Pair.");
+        }
     }
 
     @Override
@@ -192,7 +210,9 @@ public class BluetoothActivity extends Activity {
     private void pair(BluetoothDevice d) {
         stopScan();
         pairingAddress = d.getAddress();
-        setStatus(d.createBond() ? "Pairing with " + name(d) + "…" : "Couldn't pair with " + name(d) + ".");
+        // The TV's pairing pop-up opens with the title selected, not the Pair button.
+        setStatus(d.createBond() ? "Pairing with " + name(d) + "… On the pop-up, press Right, then OK on Pair."
+                : "Couldn't pair with " + name(d) + ".");
     }
 
     // ---------------------------------------------------------------- list
