@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="power_service_desc">Lets the Home screen open the TV power menu to restart or turn off the TV.</string>
+</resources>
