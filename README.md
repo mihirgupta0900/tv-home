@@ -1,13 +1,14 @@
 # tv-home
 
 **Make a slow, ad-filled Android TV fast and clean again.** Debloat it over Wi-Fi and give it a
-tiny Apple TV-style home screen with rotating nature wallpapers. You can hand the whole thing to
-Claude Code with one prompt, or do it by hand with the scripts here.
+fast, Apple TV-style home screen with a dock of your favourite apps, rotating nature wallpapers,
+and module cards for the things you check every day. Everything is reversible: packages are
+disabled, never uninstalled.
 
 ![Before: Google TV home with a sponsored hero. After: clean dock over a Lake Louise wallpaper](before-after.png)
 
 On a 2 GB TCL Google TV this disabled 25 bloat apps and cut the home screen's memory use from
-192 MB to 83 MB. Everything is reversible: packages are disabled, never uninstalled.
+192 MB to 83 MB.
 
 ## Do it with Claude Code (easiest)
 
@@ -18,9 +19,10 @@ On a 2 GB TCL Google TV this disabled 25 bloat apps and cut the home screen's me
    ```text
    My Android TV is slow and full of ads. Find it on my Wi-Fi, connect over ADB, and debloat it:
    disable the manufacturer's ads, telemetry and junk (reversibly, never uninstall), asking me first
-   about apps and features I might use. Then build and install a fast, minimal Apple TV-style home
-   screen with a dock of my favourite apps and rotating nature wallpapers. Back up before changing
-   anything, check every step with screenshots from the TV, and give me a restore script.
+   about apps and features I might use. Then build and install a fast, Apple TV-style home
+   screen with a dock of my favourite apps, rotating nature wallpapers, and module cards for
+   the things I check every day. Back up before changing anything, check every step with
+   screenshots from the TV, and give me a restore script.
 
    Heads-up from people who've done this: use the adb-shell Python package if macOS blocks adb; on
    Google TV also disable com.google.android.tungsten.setupwraith or it hijacks the Home button; and
@@ -28,14 +30,15 @@ On a 2 GB TCL Google TV this disabled 25 bloat apps and cut the home screen's me
    ```
 
 3. Accept "Allow USB debugging?" on the TV when asked, then answer a few questions: which apps you
-   use, which go in the dock, whether you want wallpapers.
+   use, which go in the dock, which modules you want, and whether you want wallpapers.
 
-The prompt is short on purpose; Claude works out the details. The gotchas below are there in case it gets stuck.
+The prompt is short on purpose; Claude works out the details. The gotchas below are there in case it
+gets stuck.
 
 ## Do it by hand (macOS)
 
 ```bash
-./setup.sh                                                  # Python ADB client, JDK 17, Android SDK
+./setup.sh                                                  # Python ADB client, JDK 17, Android SDK, Gradle
 tools/find-tv.sh                                            # finds the TV, saves its IP
 tools/venv/bin/python -I tools/tv.py --probe                # model, Android version
 tools/disable.sh examples/tcl-google-tv-g07/debloat.txt     # or your own list, see examples/
@@ -49,11 +52,12 @@ Undo everything with `tools/restore.sh <the same list>`.
 | Path | What it is |
 |---|---|
 | [PROMPT.md](PROMPT.md) | The prompt for Claude Code / any coding agent |
-| [launcher/](launcher/) | The home screen. 4.7 MB including the wallpapers; plain Android, no network, no background services |
-| [launcher/res/values/config.xml](launcher/res/values/config.xml) | Dock apps, hidden apps, Live TV app, grid columns |
+| [launcher/](launcher/) | The home screen. Gradle/Android project with module cards, dock and rotating wallpapers; 2.3 MB of source |
+| [launcher/build-and-install.sh](launcher/build-and-install.sh) | Builds the APK and installs it as the home screen |
+| [launcher/res/values/config.xml](launcher/res/values/config.xml) | Dock apps, hidden apps, Live TV app, grid columns, module config |
 | [tools/tv.py](tools/tv.py) | Pure-Python ADB client: shell, batch, screenshots, chunked APK push |
-| [tools/find-tv.sh](tools/find-tv.sh) | Finds Android TVs on your Wi-Fi |
-| [tools/type.sh](tools/type.sh) | Type into the TV's on-screen keyboard from your laptop (`tools/type.sh` alone prompts hidden, for passwords) |
+| [tools/b64push.py](tools/b64push.py) | Chunked APK push for large APKs |
+| [tools/find-tv.sh](tools/find-tv.sh), [tools/type.sh](tools/type.sh) | Find the TV, type into its on-screen keyboard |
 | [tools/disable.sh](tools/disable.sh), [tools/restore.sh](tools/restore.sh) | Apply / undo a debloat list |
 | [examples/](examples/) | Debloat lists per TV model |
 
@@ -63,11 +67,22 @@ Undo everything with `tools/restore.sh <the same list>`.
   dropdown; the remote's Menu key opens it too), **Wi-Fi** (shows the network name) and **Settings**.
 - A dock of your favourite apps. The focused app's name appears above it over a glow coloured from
   its banner. Press Down for every other app in a grid.
+- Module cards for the things you check every day (weather, air quality, cameras, smart-home
+  status, and more), with a glow/state that depends on the selected icon or card.
 - 12 nature photos crossfade every 10 minutes, with a scrim so text stays readable. Swap them in
   `launcher/assets/wallpapers/` (1920×1080 JPEGs, credits in `launcher/WALLPAPER-CREDITS.md`).
 - Deterministic D-pad focus, remembers the last tile, picks up newly installed apps on return.
 
-Change the dock: edit `config.xml`, then run `launcher/build-and-install.sh`.
+Change the dock or modules: edit `launcher/res/values/config.xml`, then run
+`launcher/build-and-install.sh`.
+
+## Build notes
+
+The launcher is a Gradle Android app (`launcher/app`, package `com.gathin.tvhome`, minSdk 26,
+targetSdk 34). `launcher/build-and-install.sh` builds it with the bundled Gradle wrapper and installs
+it on the TV. The repo's tools are the ADB/b64 push helpers the launcher script calls; keep them in
+`tools/`. The full device-specific build/install path and troubleshooting notes live with the
+launcher script and its comments.
 
 ## Gotchas we hit
 
@@ -94,6 +109,6 @@ Tested on: TCL Google TV (Android 11). Add yours to `examples/`.
 
 ## Credits
 
-Inspired by [Gathin23/tv-vibehack](https://github.com/Gathin23/tv-vibehack). Wallpaper photos are
-from Wikimedia Commons under their own licences, see
+Inspired by [Gathin23/tv-vibehack](https://github.com/Gathin23/tv-vibehack) and the CleanYourTV
+launcher. Wallpaper photos are from Wikimedia Commons under their own licences, see
 [launcher/WALLPAPER-CREDITS.md](launcher/WALLPAPER-CREDITS.md). Code is MIT, see [LICENSE](LICENSE).
