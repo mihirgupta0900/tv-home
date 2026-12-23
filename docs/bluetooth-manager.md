@@ -96,15 +96,16 @@ All four phases are done. Phase 0 (spike), 1 (never-steal), 2 (pill and manager 
 
 Not yet tested: a full power cut, forgetting a device, and pairing a new one.
 
-## Hardware fault (2026-12-13)
+## Audio failure fixed by clearing Bluetooth's cache (2026-12-13)
 
-Bluetooth audio stopped working on this TV. The cause is the TV's combined Wi-Fi/Bluetooth module, not the launcher.
+Bluetooth audio stopped working on this TV. **Fix:** Settings → Apps → Bluetooth → Clear cache. Pairings survive; Clear storage would forget them.
 
-- **Pairing works, data doesn't.** Pairing, the code pop-up and the basic link all succeed. Everything that needs the chip to carry data fails: the service lookup after pairing (`SDP ... error 0xeeee`, `L2CAP connection timeout`) and every A2DP connect (`Remote does not have A2DP Sink UUID`).
-- **The module resets with Wi-Fi on.** The kernel logs `halRxUSBReceiveDataComplete: RX ERROR` from the Wi-Fi side, then the Bluetooth chip reports `Ctlr H/w error event - code:0xf2` and `hci_timeout_abort` restarts the Bluetooth process, every 2–3 minutes. A full power cut didn't help.
-- **Ethernet with Wi-Fi off stops the crashes** (none in over 20 minutes), but audio still fails.
-- **The headphones are fine:** the same Soundcore Space Q45 pairs and plays audio with a phone.
-- **Workaround:** a Bluetooth transmitter on the TV's optical or 3.5 mm output, or repair the module.
+The symptoms looked like a hardware fault, but stale cached data in the Bluetooth app was the real cause:
+- **Pairing worked, data didn't.** Pairing and the code pop-up succeeded, but the service lookup after pairing (`SDP ... error 0xeeee`, `L2CAP connection timeout`) and every A2DP connect (`Remote does not have A2DP Sink UUID`) failed.
+- **The headphones were fine:** the Soundcore Space Q45 played audio with a phone.
+- **Try clearing the cache first** if this happens again, before a power cut, re-pairing or a transmitter.
+
+Still worth watching: with Wi-Fi on, the kernel logged `halRxUSBReceiveDataComplete: RX ERROR`, then `Ctlr H/w error event - code:0xf2` and `hci_timeout_abort` restarted the Bluetooth process every 2–3 minutes. Ethernet with Wi-Fi off stopped those crashes. If they return, the Wi-Fi/Bluetooth module may still be at fault.
 
 Launcher fixes found along the way (all kept, since they're correct on a working TV):
 - Connect opens a device for 60 seconds so stray disconnect events can't lock it mid-connect (`BtPolicy.open`).
